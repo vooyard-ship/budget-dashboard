@@ -430,19 +430,6 @@
     <div class="kpi-grid" id="kpiGrid"></div>
   </div>
 
-  <div class="card goal-card" id="goalCard" style="display:none">
-    <div class="card-header">
-      <div class="card-title">목표 대비 실제</div>
-      <div class="card-meta" id="goalMeta"></div>
-    </div>
-    <div style="overflow-x:auto">
-      <table class="tx-table goal-table">
-        <thead><tr><th>월</th><th style="text-align:right">수입</th><th style="text-align:right">지출</th><th style="text-align:right">남은 돈</th></tr></thead>
-        <tbody id="goalBody"></tbody>
-      </table>
-    </div>
-  </div>
-
   <div class="charts-row">
     <div class="card trend-card">
       <div class="card-header">
@@ -499,8 +486,25 @@
     </div>
   </div>
 
-  <div class="page-nav"><button class="page-btn" id="assetNavBtn" onclick="showAssets()">자산현황보기 &gt;</button></div>
+  <div class="page-nav" style="gap:8px"><button class="page-btn" onclick="showGoals()">목표 대비 실제 &gt;</button><button class="page-btn" id="assetNavBtn" onclick="showAssets()">자산현황보기 &gt;</button></div>
   </div><!-- dashView -->
+
+  <!-- 목표 대비 실제 (별도 페이지) -->
+  <div id="goalSection" style="display:none">
+    <button class="page-btn page-btn-back" onclick="showDash()">&lt; 가계부</button>
+  <div class="card goal-card" id="goalCard" style="display:none">
+    <div class="card-header">
+      <div class="card-title">목표 대비 실제</div>
+      <div class="card-meta" id="goalMeta"></div>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="tx-table goal-table">
+        <thead><tr><th>월</th><th style="text-align:right">수입</th><th style="text-align:right">지출</th><th style="text-align:right">남은 돈</th></tr></thead>
+        <tbody id="goalBody"></tbody>
+      </table>
+    </div>
+  </div>
+  </div>
 
   <!-- 자산 현황 (스냅샷) — 월별 흐름과 분리된 잔액(스톡) -->
   <div class="asset-section" id="assetSection" style="display:none">
@@ -933,7 +937,7 @@ function renderGoals(selected) {
         + cell(total.income - total.spend, total.gl) + '</tr>';
   $('goalBody').innerHTML = html;
   $('goalBody').querySelectorAll('tr[data-m]').forEach(function(tr) {
-    tr.onclick = function(){ selectMonth(Number(tr.dataset.m)); };
+    tr.onclick = function(){ selectMonth(Number(tr.dataset.m)); showDash(); };
   });
   const g = monthGoals[months[months.length-1]];
   $('goalMeta').textContent = '월 목표 수입 ' + man(g.income) + ' · 지출 ' + man(g.spend) + ' · 남은 돈 ' + man(g.left);
@@ -1267,8 +1271,9 @@ function renderAssetList(id, items, color) {
   });
 }
 
+function showGoals(){ var d=document.getElementById('dashView'), g=document.getElementById('goalSection'); if(d)d.style.display='none'; if(g)g.style.display='block'; window.scrollTo(0,0); }
 function showAssets(){ var d=document.getElementById('dashView'), a=document.getElementById('assetSection'); if(d)d.style.display='none'; if(a)a.style.display='flex'; window.scrollTo(0,0); }
-function showDash(){ var d=document.getElementById('dashView'), a=document.getElementById('assetSection'); if(a)a.style.display='none'; if(d)d.style.display='block'; window.scrollTo(0,0); }
+function showDash(){ document.getElementById('goalSection').style.display='none'; var d=document.getElementById('dashView'), a=document.getElementById('assetSection'); if(a)a.style.display='none'; if(d)d.style.display='block'; window.scrollTo(0,0); }
 
 function renderAssets(rows) {
   const sec = $('assetSection');

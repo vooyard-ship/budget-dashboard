@@ -152,6 +152,12 @@
   }
   .kpi-grid { display: grid; grid-template-columns: repeat(5,1fr); gap: 12px; }
 
+  .goal-table td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .goal-table td:first-child { text-align: left; }
+  .goal-table tbody tr { cursor: pointer; }
+  .goal-table tr.sel { background: var(--surface-2); font-weight: 700; }
+  .goal-table small { display: block; font-size: 11px; }
+
   /* 모바일 전용 히어로 */
   .mobile-hero { display: none; flex-direction: column; gap: 12px; margin-bottom: 12px; }
   .hero-card {
@@ -424,6 +430,19 @@
     <div class="kpi-grid" id="kpiGrid"></div>
   </div>
 
+  <div class="card goal-card" id="goalCard" style="display:none">
+    <div class="card-header">
+      <div class="card-title">목표 대비 실제</div>
+      <div class="card-meta" id="goalMeta"></div>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="tx-table goal-table">
+        <thead><tr><th>월</th><th style="text-align:right">수입</th><th style="text-align:right">지출</th><th style="text-align:right">남은 돈</th></tr></thead>
+        <tbody id="goalBody"></tbody>
+      </table>
+    </div>
+  </div>
+
   <div class="charts-row">
     <div class="card trend-card">
       <div class="card-header">
@@ -532,6 +551,7 @@ const MANUAL_URL = './data/manual.csv';
 const ASSETS_URL = './data/assets.csv';
 const NOTES_URL  = './data/notes.csv';   // 월별 해석 메모 (Claude 편집)
 let monthNotes = {};                      // { 월번호: 메모 }
+let monthGoals = {};
 
 // ── 암호화 데이터(.enc) 지원 ────────────────────────────────
 // 공개 저장소에 상호명을 평문으로 두지 않기 위해 AES-256-GCM으로 암호화해 올린다.
@@ -687,11 +707,15 @@ function loadData() {
         : [];
       renderAssets(assetRows);
       monthNotes = {};
+      monthGoals = {};
       if (texts[3]) {
         parseCSV(texts[3]).forEach(function(r){
           const m = parseInt(r['월'], 10);
           const memo = (r['메모'] || '').trim();
           if (m && memo) monthNotes[m] = memo;
+          if (m && Number(r['지출목표'])) {
+            monthGoals[m] = { income: Number(r['수입목표']), spend: Number(r['지출목표']), left: Number(r['저축목표']) };
+          }
         });
       }
       const months = [...new Set(allData.map(getMonthNum).filter(Boolean))].sort(function(a,b){return a-b;});
@@ -791,6 +815,7 @@ function render(month) {
   const rows = allData.filter(function(r){ return getMonthNum(r) === month; });
   renderKPI(rows, month);
   renderMonthlyTrend(allData);
+  renderGoals(month);
   renderDonut(rows, month);
   renderTransactions(rows);
   renderFixed(rows, month);
@@ -875,6 +900,44 @@ function renderKPI(rows, month) {
   $('budgetBarFill').style.width = rate + '%';
   $('budgetRing').style.background =
     'conic-gradient(var(--spend) 0% ' + rate + '%, var(--surface-2) ' + rate + '% 100%)';
+}
+
+// 목표 대비 실제 — 목표값은 data/notes.csv(암호화), 남은 돈 = 수입 − 지출
+function renderGoals(selected) {
+  const card = $('goalCard');
+  const cardMonths = allData.filter(isCard).map(getMonthNum).filter(Boolean);
+  const maxMonth = cardMonths.length ? Math.max.apply(null, cardMonths) : 0;
+  const months = Object.keys(monthGoals).map(Number)
+    .filter(function(m){ return m <= maxMonth; })
+    .sort(function(a,b){ return a-b; });
+  if (!months.length) { card.style.display = 'none'; return; }
+
+  const man = function(v){ return Math.round(v/10000).toLocaleString() + '만'; };
+  const cell = function(actual, goal, lowerIsBetter) {
+    const diff = actual - goal;
+    const good = lowerIsBetter ? diff <= 0 : diff >= 0;
+    return '<td>' + man(actual) + '<small style="color:var(' + (good ? '--income' : '--spend') + ')">'
+         + (diff >= 0 ? '+' : '−') + man(Math.abs(diff)) + '</small></td>';
+  };
+  const total = { income:0, spend:0, gi:0, gs:0, gl:0 };
+  let html = months.map(function(m) {
+    const rows = allData.filter(function(r){ return getMonthNum(r) === m; });
+    const inc = rows.filter(isIncome).reduce(function(s,r){return s+Number(r['금액']);},0);
+    const sp  = rows.filter(isExpense).reduce(function(s,r){return s+Number(r['금액']);},0);
+    const g = monthGoals[m];
+    total.income += inc; total.spend += sp; total.gi += g.income; total.gs += g.spend; total.gl += g.left;
+    return '<tr data-m="' + m + '"' + (m === selected ? ' class="sel"' : '') + '><td>' + m + '월</td>'
+         + cell(inc, g.income) + cell(sp, g.spend, true) + cell(inc - sp, g.left) + '</tr>';
+  }).join('');
+  html += '<tr><td><b>누계</b></td>' + cell(total.income, total.gi) + cell(total.spend, total.gs, true)
+        + cell(total.income - total.spend, total.gl) + '</tr>';
+  $('goalBody').innerHTML = html;
+  $('goalBody').querySelectorAll('tr[data-m]').forEach(function(tr) {
+    tr.onclick = function(){ selectMonth(Number(tr.dataset.m)); };
+  });
+  const g = monthGoals[months[months.length-1]];
+  $('goalMeta').textContent = '월 목표 수입 ' + man(g.income) + ' · 지출 ' + man(g.spend) + ' · 남은 돈 ' + man(g.left);
+  card.style.display = '';
 }
 
 function renderMonthlyTrend(allRows) {
